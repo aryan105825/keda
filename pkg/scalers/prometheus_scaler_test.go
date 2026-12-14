@@ -690,16 +690,16 @@ h+VRH7M7/22LuSxeKoQaRqeBRbvGup/oHGr9Ks/sVi0EQRUqwB45QLNiF1bi
 
 func TestPrometheusNonStringSampleValueDoesNotPanic(t *testing.T) {
 	cases := []struct {
-		name    string
-		payload string
+		name  string
+		value any
 	}{
 		{
-			name:    "numeric sample value",
-			payload: `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1765670400, 1]}]}}`,
+			name:  "numeric sample value",
+			value: 1,
 		},
 		{
-			name:    "boolean sample value",
-			payload: `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1765670400, true]}]}}`,
+			name:  "boolean sample value",
+			value: true,
 		},
 	}
 
@@ -707,7 +707,15 @@ func TestPrometheusNonStringSampleValueDoesNotPanic(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte(tc.payload))
+				assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{
+					"status": "success",
+					"data": map[string]any{
+						"resultType": "vector",
+						"result": []map[string]any{
+							{"metric": map[string]string{}, "value": []any{1765670400, tc.value}},
+						},
+					},
+				}))
 			}))
 			defer server.Close()
 
@@ -723,7 +731,7 @@ func TestPrometheusNonStringSampleValueDoesNotPanic(t *testing.T) {
 			s, ok := scaler.(*prometheusScaler)
 			require.True(t, ok)
 
-			val, err := s.ExecutePromQuery(context.TODO())
+			val, err := s.ExecutePromQuery(t.Context())
 			assert.Error(t, err)
 			assert.Contains(t, err.Error(), "non-string value")
 			assert.Equal(t, float64(-1), val)
